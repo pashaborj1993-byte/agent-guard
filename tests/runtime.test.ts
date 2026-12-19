@@ -85,7 +85,7 @@ describe('MCP middleware', () => {
 describe('AuditLog', () => {
   it('builds a verifiable hash chain and persists it', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ag-'));
-    const path = join(dir, 'audit.jsonl');
+    const path = join(dir, 'nested', 'audit.jsonl'); // missing folders are created
     const log = new AuditLog({ path });
     log.append('decision', { a: 1 });
     log.append('decision', { b: 2 });

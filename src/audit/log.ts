@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 export const GENESIS_HASH = '0'.repeat(64);
 
@@ -46,6 +47,7 @@ export class AuditLog {
   constructor(opts: AuditLogOptions = {}) {
     this.path = opts.path;
     this.clock = opts.clock ?? (() => new Date().toISOString());
+    if (this.path) mkdirSync(dirname(this.path), { recursive: true });
     if (this.path && existsSync(this.path)) {
       const existing = AuditLog.parse(readFileSync(this.path, 'utf8'));
       const check = AuditLog.verify(existing);
