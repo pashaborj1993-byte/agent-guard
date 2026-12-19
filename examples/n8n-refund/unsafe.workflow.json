@@ -6,7 +6,7 @@
     { "id": "2", "name": "Get order", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0],
       "parameters": { "method": "GET", "url": "=https://api.shop.example/orders/{{ $json.body.order_id }}",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [ { "name": "Authorization", "value": "Bearer sk_live_51HxYzQ2eZvKYlo2C8a9f7Q4b1" } ] } } },
+        "headerParameters": { "parameters": [ { "name": "Authorization", "value": "Bearer sk_live_FAKE0demo0not0a0real0key" } ] } } },
     { "id": "3", "name": "Issue refund", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [440, 0],
       "parameters": { "method": "POST", "url": "https://api.payments.example/refunds", "sendBody": true } },
     { "id": "4", "name": "Check refund status", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [660, 0],
