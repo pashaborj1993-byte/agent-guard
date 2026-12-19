@@ -1,0 +1,47 @@
+{
+  "name": "Refund request (with safeguards)",
+  "nodes": [
+    { "id": "1", "name": "Refund request", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0],
+      "parameters": { "httpMethod": "POST", "path": "refund", "authentication": "headerAuth", "responseMode": "responseNode" },
+      "credentials": { "httpHeaderAuth": { "id": "11", "name": "Refund webhook secret" } } },
+    { "id": "2", "name": "Get order", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0],
+      "onError": "continueErrorOutput",
+      "parameters": { "method": "GET", "url": "=https://api.shop.example/orders/{{ $json.body.order_id }}",
+        "authentication": "predefinedCredentialType", "nodeCredentialType": "shopApi" },
+      "credentials": { "shopApi": { "id": "12", "name": "Shop API" } } },
+    { "id": "3", "name": "Ask manager for approval", "type": "n8n-nodes-base.slack", "typeVersion": 2.3, "position": [440, 0],
+      "parameters": { "operation": "sendAndWait", "select": "channel", "channelId": "#refunds",
+        "message": "=Refund {{ $json.total }} EUR for order {{ $json.order_id }}?", "approvalOptions": { "values": { "approvalType": "double" } } },
+      "credentials": { "slackApi": { "id": "13", "name": "Slack bot" } } },
+    { "id": "4", "name": "Approved?", "type": "n8n-nodes-base.if", "typeVersion": 2, "position": [660, 0],
+      "parameters": { "conditions": { "conditions": [ { "leftValue": "={{ $json.data.approved }}", "operator": { "type": "boolean", "operation": "true" } } ] } } },
+    { "id": "5", "name": "Issue refund", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [880, -100],
+      "onError": "continueErrorOutput",
+      "parameters": { "method": "POST", "url": "https://api.payments.example/refunds", "authentication": "predefinedCredentialType", "nodeCredentialType": "paymentsApi" },
+      "credentials": { "paymentsApi": { "id": "14", "name": "Payments API" } } },
+    { "id": "6", "name": "Email customer", "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1, "position": [1100, -100],
+      "parameters": { "toEmail": "={{ $('Get order').item.json.email }}", "subject": "Your refund", "text": "Your refund has been issued." },
+      "credentials": { "smtp": { "id": "15", "name": "Support SMTP" } } },
+    { "id": "7", "name": "Respond OK", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [1320, -100], "parameters": { "respondWith": "json" } },
+    { "id": "8", "name": "Respond rejected", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [880, 100], "parameters": { "respondWith": "json" } },
+    { "id": "9", "name": "Respond error", "type": "n8n-nodes-base.respondToWebhook", "typeVersion": 1.1, "position": [440, 200], "parameters": { "respondWith": "json", "options": { "responseCode": 502 } } }
+  ],
+  "connections": {
+    "Refund request": { "main": [[{ "node": "Get order", "type": "main", "index": 0 }]] },
+    "Get order": { "main": [
+      [{ "node": "Ask manager for approval", "type": "main", "index": 0 }],
+      [{ "node": "Respond error", "type": "main", "index": 0 }]
+    ] },
+    "Ask manager for approval": { "main": [[{ "node": "Approved?", "type": "main", "index": 0 }]] },
+    "Approved?": { "main": [
+      [{ "node": "Issue refund", "type": "main", "index": 0 }],
+      [{ "node": "Respond rejected", "type": "main", "index": 0 }]
+    ] },
+    "Issue refund": { "main": [
+      [{ "node": "Email customer", "type": "main", "index": 0 }],
+      [{ "node": "Respond error", "type": "main", "index": 0 }]
+    ] },
+    "Email customer": { "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "errorWorkflow": "ops-alerts" }
+}

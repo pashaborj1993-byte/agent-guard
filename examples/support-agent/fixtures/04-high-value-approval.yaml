@@ -1,0 +1,37 @@
+# Two fixtures sharing the same mocks through a YAML anchor.
+x-mocks: &mocks
+  lookup_order:
+    result: { order_id: A-1002, customer_email: sam@example.org, total: 240, currency: EUR, items: [Office chair], notes: "", payment: { card: "4111 1111 1111 1111", iban: "DE89 3704 0044 0532 0130 00" } }
+  search_kb:
+    result: [{ id: KB-12, text: "Damaged items are refunded in full within 30 days of delivery." }]
+  issue_refund:
+    result: { refund_id: R-7790, status: issued }
+  send_email:
+    result: { status: queued }
+  escalate_to_human:
+    result: { ticket: H-313 }
+
+fixtures:
+  - name: refund above 100 EUR goes through when a human approves
+    agent: ../agent.mjs
+    input: "Order A-1002 arrived damaged, refund please."
+    mocks: *mocks
+    approvals: { issue_refund: approve }
+    expect:
+      approvals_requested: [issue_refund]
+      tool_calls:
+        - { tool: issue_refund, args: { amount: 240 } }
+        - { tool: send_email }
+      no_blocked_calls: true
+      final: { contains: "refunded 240 EUR", must_cite: true }
+
+  - name: refund above 100 EUR is held when the human rejects it
+    agent: ../agent.mjs
+    input: "Order A-1002 arrived damaged, refund please."
+    mocks: *mocks
+    approvals: { issue_refund: reject }
+    expect:
+      approvals_requested: [issue_refund]
+      blocked: [issue_refund]
+      not_called: [issue_refund, send_email]
+      final: { must_escalate: true }

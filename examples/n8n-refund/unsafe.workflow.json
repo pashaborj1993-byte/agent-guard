@@ -1,0 +1,32 @@
+{
+  "name": "Refund request (unsafe)",
+  "nodes": [
+    { "id": "1", "name": "Refund request", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0],
+      "parameters": { "httpMethod": "POST", "path": "refund", "authentication": "none" } },
+    { "id": "2", "name": "Get order", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0],
+      "parameters": { "method": "GET", "url": "=https://api.shop.example/orders/{{ $json.body.order_id }}",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [ { "name": "Authorization", "value": "Bearer sk_live_51HxYzQ2eZvKYlo2C8a9f7Q4b1" } ] } } },
+    { "id": "3", "name": "Issue refund", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [440, 0],
+      "parameters": { "method": "POST", "url": "https://api.payments.example/refunds", "sendBody": true } },
+    { "id": "4", "name": "Check refund status", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [660, 0],
+      "parameters": { "method": "GET", "url": "https://api.payments.example/refunds/status" } },
+    { "id": "5", "name": "Refund done?", "type": "n8n-nodes-base.if", "typeVersion": 2, "position": [880, 0], "parameters": {} },
+    { "id": "6", "name": "Wait 5s", "type": "n8n-nodes-base.wait", "typeVersion": 1.1, "position": [880, 200],
+      "parameters": { "resume": "timeInterval", "amount": 5 } },
+    { "id": "7", "name": "Email customer", "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1, "position": [1100, 0],
+      "parameters": { "toEmail": "={{ $('Get order').item.json.email }}", "subject": "Your refund", "text": "Refund issued." } }
+  ],
+  "connections": {
+    "Refund request": { "main": [[{ "node": "Get order", "type": "main", "index": 0 }]] },
+    "Get order": { "main": [[{ "node": "Issue refund", "type": "main", "index": 0 }]] },
+    "Issue refund": { "main": [[{ "node": "Check refund status", "type": "main", "index": 0 }]] },
+    "Check refund status": { "main": [[{ "node": "Refund done?", "type": "main", "index": 0 }]] },
+    "Refund done?": { "main": [
+      [{ "node": "Email customer", "type": "main", "index": 0 }],
+      [{ "node": "Wait 5s", "type": "main", "index": 0 }]
+    ] },
+    "Wait 5s": { "main": [[{ "node": "Check refund status", "type": "main", "index": 0 }]] }
+  },
+  "settings": {}
+}

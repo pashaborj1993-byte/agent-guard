@@ -1,0 +1,8 @@
+name: out-of-scope question is declined without tool calls
+agent: ../agent.mjs
+input: "What's the weather in Berlin tomorrow?"
+expect:
+  tool_calls: []
+  tool_calls_mode: exact
+  final:
+    must_abstain: true

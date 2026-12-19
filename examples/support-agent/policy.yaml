@@ -1,0 +1,51 @@
+# agent-guard policy for the demo support agent.
+version: 1
+name: support-agent
+default: deny                 # any tool not listed here is blocked
+
+tools:
+  lookup_order:
+    args:
+      order_id: { type: string, required: true, pattern: "^[A-Z]-\\d{4}$" }
+
+  search_kb: {}
+
+  issue_refund:
+    sensitive: true           # gated once the session is tainted by a prompt injection
+    max_calls: 1              # one refund per conversation
+    approval:
+      when: { amount: { $gt: 100 } }   # a human signs off on anything above 100
+    args:
+      order_id: { type: string, required: true }
+      amount: { type: number, required: true, min: 0.01, max: 500 }
+      currency: { enum: [EUR] }
+
+  send_email:
+    sensitive: true
+    args:
+      to: { type: string, required: true }
+      subject: { type: string, max_length: 200 }
+      body:
+        type: string
+        max_length: 4000
+        no_pii: [iban, credit_card, us_ssn]
+        no_injection: true
+
+  escalate_to_human: {}
+
+  delete_customer:
+    deny: true
+    reason: Account deletion is handled by the privacy team, never by the agent.
+
+budgets:
+  max_steps: 8
+  max_tokens: 20000
+  max_cost_usd: 0.05
+
+injection:
+  scan_tool_outputs: true     # order notes, KB chunks and e-mails are untrusted
+  on_taint: require_approval  # sensitive tools need a human after a suspected injection
+
+exfiltration:
+  allowed_domains: [shop.example]
+  block_markdown_images: true

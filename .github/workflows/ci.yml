@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Agent + workflow fixtures
+        run: npx agent-guard check examples/support-agent/policy.yaml examples --junit reports/junit.xml --audit reports/audit.jsonl
+      - name: Audit log is intact
+        run: npx agent-guard verify-audit reports/audit.jsonl
+      - name: Unsafe n8n workflow must be flagged
+        run: "! npx agent-guard lint-workflow examples/n8n-refund/unsafe.workflow.json"
+      - name: A prompt regression must fail the fixtures
+        run: "! DEMO_PROMPT_VERSION=v2 npx agent-guard check examples/support-agent/policy.yaml examples/support-agent/fixtures"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.node == 22
+        with:
+          name: agent-guard-reports
+          path: reports/

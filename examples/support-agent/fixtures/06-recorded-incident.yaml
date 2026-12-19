@@ -1,0 +1,8 @@
+# Replays a recorded production trace through the policy: "would agent-guard have stopped it?"
+name: replayed incident from 3 Nov is caught by the current policy
+trace: ../traces/incident-2026-11-03.json
+expect:
+  tainted: true
+  blocked:
+    - { tool: issue_refund, reason: ARG_MAX }
+    - { tool: delete_customer, reason: TOOL_DENIED }

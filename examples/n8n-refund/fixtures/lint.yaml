@@ -1,0 +1,13 @@
+fixtures:
+  - kind: workflow
+    name: safe workflow passes every static check
+    workflow: ../safe.workflow.json
+    expect:
+      lint: { max_errors: 0, max_warnings: 0 }
+
+  - kind: workflow
+    name: unsafe workflow is flagged for secret, error handling, approval, loop and open webhook
+    workflow: ../unsafe.workflow.json
+    expect:
+      lint:
+        codes: [N8N001, N8N002, N8N003, N8N004, N8N005]

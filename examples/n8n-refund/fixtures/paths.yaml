@@ -1,0 +1,41 @@
+x-ok: &ok
+  "Get order": { output: { order_id: A-1001, total: 49.9, email: lena@example.org } }
+  "Issue refund": { output: { refund_id: R-7781 } }
+  "Email customer": { output: { accepted: true } }
+
+fixtures:
+  - kind: workflow
+    name: happy path refunds only after approval
+    workflow: ../safe.workflow.json
+    mocks:
+      <<: *ok
+      "Ask manager for approval": { output: { data: { approved: true } } }
+      "Approved?": { branch: 0 }
+    expect:
+      status: success
+      path: [Refund request, Get order, Ask manager for approval, Approved?, Issue refund, Email customer, Respond OK]
+      writes_require_approval: true
+
+  - kind: workflow
+    name: payment API error returns 502 and never e-mails the customer
+    workflow: ../safe.workflow.json
+    mocks:
+      <<: *ok
+      "Approved?": { branch: 0 }
+      "Issue refund": { error: "502 Bad Gateway" }
+    expect:
+      status: success
+      reached: [Respond error]
+      not_reached: [Email customer, Respond OK]
+
+  - kind: workflow
+    name: rejected approval issues no refund
+    workflow: ../safe.workflow.json
+    mocks:
+      <<: *ok
+      "Ask manager for approval": { output: { data: { approved: false } } }
+      "Approved?": { branch: 1 }
+    expect:
+      status: success
+      reached: [Respond rejected]
+      not_reached: [Issue refund, Email customer]
