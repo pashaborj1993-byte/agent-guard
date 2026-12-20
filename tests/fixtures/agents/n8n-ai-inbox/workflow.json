@@ -1,0 +1,74 @@
+{
+  "name": "AI inbox assistant",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "New email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "parameters": {}
+    },
+    {
+      "id": "2",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "parameters": {
+        "text": "={{ $json.text }}"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Customer DB",
+      "type": "n8n-nodes-base.postgres",
+      "parameters": {
+        "operation": "select",
+        "table": "customers"
+      }
+    },
+    {
+      "id": "4",
+      "name": "Reply",
+      "type": "n8n-nodes-base.gmail",
+      "parameters": {
+        "operation": "send"
+      }
+    }
+  ],
+  "connections": {
+    "New email": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Customer DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer DB": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "42"
+  }
+}

@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "agent-guard": "dist/cli.js"
+    "agent-guard": "dist/cli.js",
+    "agentward": "dist/cli.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,6 +18,7 @@
   },
   "files": [
     "dist",
+    "TRADEMARKS.md",
     "README.md",
     "LICENSE"
   ],

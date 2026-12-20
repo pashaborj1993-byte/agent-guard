@@ -61,7 +61,7 @@ const EXTERNAL_ACTIONS: Signal[] = [
 
 const SAFEGUARDS: Signal[] = [
   { label: 'agent-guard policy/guard', re: /\bagent-guard\b|new\s+Guard\s*\(|guardMcpCallTool|wrapTools\s*\(/ },
-  { label: 'Human approval step', re: /\b(interrupt\s*\(|interrupt_before|interrupt_after|human_in_the_loop|HumanInTheLoop|HumanApprovalCallbackHandler|require_approval|requireApproval|needs_approval|needsApproval|ask_for_approval|await_approval|approve_action|sendAndWait|human_input\s*=\s*True)\b/ },
+  { label: 'Human approval step', re: /\binterrupt\s*\(|\bhuman_input\s*=\s*True|\b(interrupt_before|interrupt_after|human_in_the_loop|HumanInTheLoop|HumanApprovalCallbackHandler|require_approval|requireApproval|needs_approval|needsApproval|ask_for_approval|await_approval|approve_action|sendAndWait)\b/ },
   { label: 'Guardrail library', re: /\b(nemoguardrails|guardrails-ai|from guardrails|llm_guard|lakera|rebuff|promptguard|Llama-?Guard|input_guardrail|output_guardrail)\b/i },
   { label: 'Sandboxed execution', re: /\b(e2b|e2b_code_interpreter|modal\.Sandbox|--network[ =]none|network_mode\s*[:=]\s*['"]none|runsc|gvisor|firecracker|daytona|code_execution_20\d+)\b/i },
 ];
@@ -110,6 +110,17 @@ function push(ctx: Ctx, rule: string, category: AsiId, severity: ReviewSeverity,
 const isDocs = (f: SourceFile) => f.kind === 'other' || /(^|\/)(docs?|README)/i.test(f.path);
 const codeFiles = (t: ReviewTarget) => t.files.filter((f) => f.kind === 'code');
 const isExample = (p: string) => /\.example$|\.sample$|example\.env|\.env\.template/i.test(p);
+
+/** Is this offset inside the signature/schema of a tool (decorated Python function or a JS/TS tool registration)? */
+function inToolDefinition(content: string, index: number): boolean {
+  const before = content.slice(Math.max(0, index - 400), index);
+  const def = before.lastIndexOf('def ');
+  if (def >= 0 && !before.slice(def).includes('\n')) {
+    const lines = before.slice(0, def).split('\n').slice(-4).join('\n');
+    return /@(\w+\.)*(tool|function_tool)\b/.test(lines);
+  }
+  return /(\.tool|registerTool|\btool)\s*\(|inputSchema|input_schema|"parameters"|parameters\s*:/.test(before.slice(-300));
+}
 
 /** Text of a call starting at `index`, up to its balanced closing parenthesis (max 600 chars). */
 function callText(content: string, index: number): string {
@@ -176,7 +187,7 @@ function ruleTrifecta(ctx: Ctx, p: AgentProfile) {
     ctx,
     'AGR-A01',
     'ASI01',
-    gated ? 'medium' : 'critical',
+    gated ? 'low' : 'critical',
     gated ? 'Lethal trifecta present (a gate was found: verify it covers every outbound tool)' : 'Lethal trifecta: private data + untrusted content + external actions, with no gate',
     `The agent can read private data (${p.privateData.map((e) => e.excerpt?.split(':')[0]).join(', ')}), ingests untrusted content (${p.untrustedInput
       .map((e) => e.excerpt?.split(':')[0])
@@ -202,6 +213,8 @@ function ruleCodeExecution(ctx: Ctx, p: AgentProfile) {
     [/\b(execSync|exec)\s*\(\s*`[^`]*\$\{/, 'child_process exec with an interpolated command'],
     [/\b(PythonREPLTool|PythonAstREPLTool|PythonREPL|ShellTool|BashProcess|TerminalTool)\b/, 'REPL / shell tool given to the agent'],
     [/\ballow_dangerous_(code|requests)\s*=\s*True\b/, 'allow_dangerous_* flag enabled'],
+    [/\ballow_code_execution\s*=\s*True\b/, 'CrewAI allow_code_execution=True'],
+    [/\bcode_execution_config\s*=\s*\{[^}]*use_docker["']?\s*:\s*False/, 'AutoGen code execution without Docker'],
   ];
   for (const f of codeFiles(ctx.target)) {
     const evidence: Evidence[] = [];
@@ -289,7 +302,7 @@ function ruleToolArguments(ctx: Ctx) {
         'Disable redirects or re-check the host after each redirect; cap response size and time.',
       ]);
     // Confused deputy: identity supplied by the model as a tool argument
-    const idArgs = [...matchAll(f, /\b(user_id|userId|customer_id|customerId|tenant_id|tenantId|account_id|accountId|org_id|orgId)\b\s*[:=]\s*(str|int|string|number|z\.|\{\s*["']?type)/)];
+    const idArgs = [...matchAll(f, /\b(user_id|userId|customer_id|customerId|tenant_id|tenantId|account_id|accountId|org_id|orgId)\b\s*[:=]\s*(str|int|string|number|z\.|\{\s*["']?type)/)].filter((m) => inToolDefinition(f.content, m.index));
     if (idArgs.length)
       push(ctx, 'AGR-C04', 'ASI03', 'medium', `Tool takes the user/tenant id as a model-supplied argument in ${f.path}`, 'The identity a tool acts for appears to be a parameter the model fills in. A prompt-injected or confused model can pass another user\'s id (cross-tenant access / confused deputy).', idArgs.map((m) => ev(f, m.line)), [
         'Take the user/tenant id from the authenticated session or request context, never from tool arguments.',

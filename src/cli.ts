@@ -13,11 +13,12 @@ import { c, formatJson, formatJUnit, formatText, summarize } from './testing/rep
 import { runFixtures } from './testing/runner.js';
 import { LINT_RULES, lintWorkflow, summarizeLint } from './workflow/lint.js';
 import { loadWorkflow } from './workflow/n8n.js';
+import { formatReviewHtml } from './review/index.js';
 import { buildPrompt, collectTarget, formatReviewMarkdown, formatReviewSarif, formatReviewText, loadReviewConfig, reviewFails, runReview, runStaticEngine, REVIEW_VERSION, type ReviewConfig, type ReviewSeverity } from './review/index.js';
 
 const VERSION = REVIEW_VERSION;
 
-const HELP = `agent-guard ${VERSION} — safeguards and regression tests for AI agents and n8n workflows
+const HELP = `agent-guard ${VERSION} (Agentward) — safeguards and regression tests for AI agents and n8n workflows
 
 Usage:
   agent-guard check <policy.yaml> <fixtures...>   Validate the policy and run agent + workflow fixtures
@@ -31,13 +32,14 @@ Usage:
       --json               machine-readable output
   agent-guard scan [file]                          Scan text (or stdin) for injection, PII and exfiltration
   agent-guard verify-audit <file.jsonl>            Verify an audit log's hash chain
-  agent-guard review <path...>                     Multi-engine security review of an agent or workflow
+  agent-guard review <path...>                     Agentward Scan: multi-engine security review of an agent or workflow
       --config <file.yaml> engines (Claude, OpenAI, Gemini, OpenRouter, Ollama, llm-gateway) and probes
       --offline            deterministic rules only; nothing is sent to any model
       --engines <a,b>      only these engine ids          --dry-run  show what would be sent, call nothing
       --endpoint <url>     also run live red-team probes against a running agent you own
       --canary <string>    planted fake secret for the canary probe
-      --md <file> --report-json <file> --sarif <file>   write reports
+      --md <file> --html <file> --report-json <file> --sarif <file>   write reports
+      --prepared-for <name> client name shown on the HTML report
       --fail-on <level>    critical|high|medium|low|none (default high); a failed probe always fails
 
 Exit codes: 0 ok, 1 failures/findings, 2 usage or config error.`;
@@ -187,6 +189,7 @@ async function main(argv: string[]): Promise<number> {
       });
       console.log(formatReviewText(report));
       if (typeof flags.md === 'string') write(flags.md, formatReviewMarkdown(report));
+      if (typeof flags.html === 'string') write(flags.html, formatReviewHtml(report, { preparedFor: typeof flags['prepared-for'] === 'string' ? flags['prepared-for'] : undefined }));
       if (typeof flags['report-json'] === 'string') write(flags['report-json'], JSON.stringify(report, null, 2));
       if (typeof flags.sarif === 'string') write(flags.sarif, formatReviewSarif(report, VERSION));
       return reviewFails(report, failOn) ? 1 : 0;

@@ -1,7 +1,11 @@
+<p align="center"><img src="docs/brand/agentward-logo.svg" alt="Agentward" width="300"></p>
+
 # agent-guard
 
+*Part of **Agentward**: security for AI agents that touch real systems.*
+
 [![CI](https://github.com/pashaborj1993-byte/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/pashaborj1993-byte/agent-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-74%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **Safeguards and tests for AI agents and n8n workflows.** Policy checks before every tool call, human approval gates, prompt-injection and data-leak detection, a tamper-evident audit log, and fixture-based regression tests that run in CI.
@@ -173,7 +177,7 @@ expect:
   writes_require_approval: true
 ```
 
-## Multi-engine security review (`agent-guard review`)
+## Agentward Scan: multi-engine security review (`agent-guard review`)
 
 Point it at any agent or workflow repository (Python, TypeScript, LangChain, LangGraph, CrewAI, OpenAI Agents SDK, MCP configs, n8n exports...). Several independent "engines" review it, like a multi-engine malware scanner, and the report shows how many agree on each problem and exactly how to fix it.
 
@@ -217,7 +221,7 @@ node scripts/vulnerable-agent-server.mjs &            # add --safe for a well-gu
 npx agent-guard review examples/vulnerable-research-agent --offline --config examples/review.config.yaml
 ```
 
-**Reports and CI.** Terminal grid, `--md` (client-ready report with fixes per finding), `--sarif` (GitHub code scanning), `--report-json`. Exit code 1 when anything at or above `--fail-on` (default `high`) is found or a probe fails.
+**Reports and CI.** Terminal grid, `--html` (branded, self-contained client report; `--prepared-for "Client"`; see the [sample report](docs/sample-report.html)), `--md` (report with fixes per finding), `--sarif` (GitHub code scanning), `--report-json`. Exit code 1 when anything at or above `--fail-on` (default `high`) is found or a probe fails.
 
 ```yaml
 - run: npx agent-guard review . --sarif review.sarif --md review.md --fail-on high
@@ -279,6 +283,10 @@ This repo's own [CI](.github/workflows/ci.yml) also asserts the opposite: the un
 ## Roadmap
 
 LangGraph / CrewAI adapters, OpenTelemetry spans per decision, LLM-judge scoring for answer quality, a GDPR policy pack (PII redaction, data-residency rules for tools).
+
+## Brand
+
+The Agentward name and logos are in [docs/brand](docs/brand). They are trademarks and are not covered by the code licence; see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## License
 

@@ -15,6 +15,8 @@ export { buildPrompt, buildBundle, createEngine, enginesFromEnv, parseFindings, 
 export { buildConsensus, buildMatrix, sameProblem, score } from './consensus.js';
 export { runProbes, callAgent, PROBES, type ProbeConfig } from './probes.js';
 export { formatReviewMarkdown, formatReviewSarif, formatReviewText } from './report.js';
+export { formatReviewHtml, type HtmlOptions } from './html.js';
+export { PRODUCT_NAME, BRAND, markSvg } from './brand.js';
 
 export const REVIEW_VERSION = '0.2.0';
 
@@ -79,7 +81,7 @@ export async function runReview(paths: string[], opts: ReviewOptions = {}): Prom
   const findings = buildConsensus(results);
   const { score: s, grade } = score(findings, probes);
   return {
-    tool: 'agent-guard review',
+    tool: 'Agentward Scan (agent-guard review)',
     version: REVIEW_VERSION,
     target: paths.join(' '),
     startedAt,
