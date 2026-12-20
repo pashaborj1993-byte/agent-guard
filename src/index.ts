@@ -15,3 +15,4 @@ export * from './testing/report.js';
 export * from './workflow/n8n.js';
 export * from './workflow/lint.js';
 export * from './workflow/simulate.js';
+export * from './review/index.js';

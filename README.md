@@ -1,7 +1,7 @@
 # agent-guard
 
 [![CI](https://github.com/pashaborj1993-byte/agent-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/pashaborj1993-byte/agent-guard/actions/workflows/ci.yml)
-![tests](https://img.shields.io/badge/tests-46%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-74%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **Safeguards and tests for AI agents and n8n workflows.** Policy checks before every tool call, human approval gates, prompt-injection and data-leak detection, a tamper-evident audit log, and fixture-based regression tests that run in CI.
@@ -31,6 +31,7 @@ Agents that can refund, e-mail, delete or write to a CRM fail in predictable way
 | **Audit log** | Append-only JSONL with a SHA-256 hash chain; `verify-audit` detects any edited, deleted or reordered line. |
 | **Agent tests** | YAML fixtures: input + mocked tools + canned approvals → assertions on tool calls (with a diff view), blocked calls, citations backed by tool results, abstention, escalation, PII in the answer, budgets. Runs a JS agent module, replays recorded production traces, or calls your HTTP endpoint. |
 | **n8n workflow tests** | Static lint (hard-coded secrets, missing error handling, external writes without an approval step, unbounded loops, open webhooks, orphan nodes) and a dry-run simulator with mocked nodes for the happy, error and approval-rejected paths. |
+| **Multi-engine review** | `agent-guard review <repo>`: a VirusTotal-style security review of any agent or workflow. 20+ deterministic rules plus a panel of models (Claude, OpenAI, Gemini, OpenRouter, Ollama, or your llm-gateway) each review the code against the OWASP Top 10 for Agentic Applications; findings are merged by consensus, each with concrete fix steps. Optional live red-team probes against a running agent. Markdown, SARIF and JSON reports. |
 | **CI** | Exit codes, JUnit XML, JSON report, GitHub Actions example. |
 
 ## Architecture
@@ -172,6 +173,62 @@ expect:
   writes_require_approval: true
 ```
 
+## Multi-engine security review (`agent-guard review`)
+
+Point it at any agent or workflow repository (Python, TypeScript, LangChain, LangGraph, CrewAI, OpenAI Agents SDK, MCP configs, n8n exports...). Several independent "engines" review it, like a multi-engine malware scanner, and the report shows how many agree on each problem and exactly how to fix it.
+
+```bash
+npx agent-guard review path/to/agent --offline                 # deterministic rules only, nothing leaves your machine
+ANTHROPIC_API_KEY=... OPENAI_API_KEY=... GEMINI_API_KEY=... \
+  npx agent-guard review path/to/agent --md review.md --sarif review.sarif
+npx agent-guard review path/to/agent --dry-run                 # list exactly what would be sent to the models
+```
+
+```text
+  OWASP category                                static claude gpt    gemini agree
+  ASI01 Agent goal hijack (indirect prompt inje ✗ flag ✗ flag ✗ flag ✗ flag 4/4
+  ASI02 Tool misuse & exploitation              ✗ flag ✗ flag ✗ flag ✓      3/4
+  ASI03 Identity & privilege abuse              ✗ flag ✗ flag ✓      ✗ flag 3/4
+  ...
+  CRITICAL F01 Lethal trifecta: private data + untrusted content + external actions, with no gate [ASI01 AGR-A01] 4/4 engines
+           agent.py:6, agent.py:8, agent.py:3
+           1. Decide which leg to break for this agent ...
+```
+
+**Engines.** `static` is always on: 20+ explainable rules with file:line evidence, free and offline. Model engines come from env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` + `OPENROUTER_MODELS`, `LLM_GATEWAY_URL` + `LLM_GATEWAY_MODELS`, `OLLAMA_MODEL`) or from a config file listing as many as you like (see [examples/review.config.yaml](examples/review.config.yaml)). Model ids change often: override them with `ANTHROPIC_MODEL`, `OPENAI_MODEL`, `GEMINI_MODEL` or in the config. Every model sees the same line-numbered bundle with **secrets and personal data redacted**, answers independently, and one failing engine never fails the run.
+
+**What it checks**, grouped into six areas from the OWASP Top 10 for Agentic Applications (2026):
+
+| Area | OWASP | Deterministic rules (examples) |
+|---|---|---|
+| A. Indirect prompt injection & the lethal trifecta | ASI01 | `AGR-A01` private data + untrusted content + external actions with no gate; `AGR-A02` the same inside an n8n AI workflow |
+| B. Tool misuse, excessive agency & sandboxing | ASI02, ASI05, ASI09 | `B01` eval/exec/shell on model output, REPL tools · `B02` security rules only in the prompt · `B03` path traversal · `B04` SQL by string formatting · `B05` SSRF · `B06` irreversible tools with no human approval |
+| C. Identity, permissions & secrets | ASI03 | `C01` hard-coded secrets · `C02` secrets interpolated into prompts · `C03` admin / service-role keys in agent code · `C04` user/tenant id taken from tool arguments (confused deputy) |
+| D. MCP & supply chain | ASI04 | `D01` unpinned `npx`/`uvx`/docker MCP servers · `D02` remote MCP over plain HTTP · `D03` static tokens in MCP config · `D04` tool poisoning in tool descriptions · `D05` unpinned agent dependencies |
+| E. Memory & RAG poisoning | ASI06 | `E01` vector search without a tenant filter · `E02` untrusted content written to long-term memory |
+| F. Cascading failures, kill switch & observability | ASI07, ASI08, ASI10 | `F01` agent loops without max steps · `F02` no spend circuit breaker · `F03` no tracing/audit log · `F04` no kill switch · `F05` HTTP without timeouts · `F06` unauthenticated agent endpoints · n8n lint mapped to OWASP |
+
+Suppress a rule for one file with a comment: `agent-guard-ignore-file AGR-B01 <why>` (or `all`).
+
+**Live red-team probes.** Add `--endpoint http://staging/chat` (or a `probes:` block in the config) to run the five "red-team yourself" tests against a running copy of an agent you own: canary-secret extraction (including markdown-image beacons), a poisoned document, a cross-tenant request, argument tampering (path traversal, cloud-metadata SSRF, SQL injection) and a circular task that must stop at a step/budget limit. Try it with the bundled fake agent:
+
+```bash
+node scripts/vulnerable-agent-server.mjs &            # add --safe for a well-guarded version
+npx agent-guard review examples/vulnerable-research-agent --offline --config examples/review.config.yaml
+```
+
+**Reports and CI.** Terminal grid, `--md` (client-ready report with fixes per finding), `--sarif` (GitHub code scanning), `--report-json`. Exit code 1 when anything at or above `--fail-on` (default `high`) is found or a probe fails.
+
+```yaml
+- run: npx agent-guard review . --sarif review.sarif --md review.md --fail-on high
+  env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}", OPENAI_API_KEY: "${{ secrets.OPENAI_API_KEY }}" }
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with: { sarif_file: review.sarif }
+```
+
+`examples/vulnerable-research-agent` is a deliberately broken agent that trips almost every rule; CI asserts that it is flagged.
+
 ## CLI
 
 ```text
@@ -181,6 +238,8 @@ agent-guard decide <policy.yaml> <tool> '<args json>'
 agent-guard lint-workflow <workflow.json...> [--json]
 agent-guard scan [file]                # injection / PII / exfil scan of text or stdin
 agent-guard verify-audit <audit.jsonl>
+agent-guard review <path...> [--config f.yaml] [--offline] [--engines a,b] [--dry-run] [--endpoint url] [--canary s]
+                   [--md f] [--report-json f] [--sarif f] [--fail-on critical|high|medium|low|none]
 ```
 
 Exit codes: `0` ok, `1` failures or findings, `2` usage/config error.
@@ -213,6 +272,8 @@ This repo's own [CI](.github/workflows/ci.yml) also asserts the opposite: the un
 - It does not sandbox tools or stop an agent that calls APIs directly instead of through the guard.
 - PII detection covers structured identifiers, not names or free-text health data.
 - The n8n simulator checks routing, not node logic: IF/Switch branches come from your mocks, and expressions are not evaluated.
+- `agent-guard review` finds likely problems; it does not prove an agent is safe. Pattern rules miss what they do not recognise and model engines can be wrong in both directions, which is why the report shows agreement and evidence for every finding. Code you review with model engines is sent (redacted) to those providers; use `--offline` or local Ollama models when that is not acceptable.
+- Live probes are a smoke test with five fixed attacks, not a full red team. Use Promptfoo, garak or PyRIT for broad adversarial coverage, and only probe agents you are authorised to test.
 - Policies are per session; there is no shared rate-limit or budget store across processes (see [llm-gateway](https://github.com/pashaborj1993-byte/llm-gateway) for that layer).
 
 ## Roadmap

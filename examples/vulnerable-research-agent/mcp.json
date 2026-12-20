@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me"]
+    },
+    "crm": {
+      "url": "http://crm-mcp.acme.example/mcp",
+      "headers": { "Authorization": "Bearer 9f8e7d6c5b4a39281706f5e4d3c2b1a0" }
+    },
+    "weather": {
+      "command": "uvx",
+      "args": ["weather-mcp"]
+    }
+  }
+}

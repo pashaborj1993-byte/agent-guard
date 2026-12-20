@@ -19,7 +19,7 @@ export const LINT_RULES: Record<string, { severity: Severity; title: string }> =
   N8N006: { severity: 'info', title: 'Node is not connected to any trigger' },
 };
 
-const SECRET_PATTERNS: Array<[string, RegExp]> = [
+export const SECRET_PATTERNS: Array<[string, RegExp]> = [
   ['OpenAI/Anthropic-style key', /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/],
   ['Stripe key', /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/],
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],

@@ -35,6 +35,16 @@ jobs:
       - name: A prompt regression must fail the fixtures
         run: "! DEMO_PROMPT_VERSION=v2 npx agent-guard check examples/support-agent/policy.yaml examples/support-agent/fixtures"
 
+      - name: Vulnerable agent must be flagged by the review
+        run: "! npx agent-guard review examples/vulnerable-research-agent --offline --md reports/review.md --sarif reports/review.sarif"
+      - name: Live probes must fail against the vulnerable demo agent and pass against the guarded one
+        run: |
+          node scripts/vulnerable-agent-server.mjs --port 8787 & node scripts/vulnerable-agent-server.mjs --safe --port 8788 &
+          sleep 1
+          ! npx agent-guard review examples/vulnerable-research-agent --offline --fail-on none --config examples/review.config.yaml
+          sed 's/8787/8788/' examples/review.config.yaml > /tmp/guarded.yaml
+          npx agent-guard review examples/support-agent --offline --fail-on high --config /tmp/guarded.yaml
+
       - uses: actions/upload-artifact@v4
         if: always() && matrix.node == 22
         with:

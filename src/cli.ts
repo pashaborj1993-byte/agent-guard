@@ -13,8 +13,9 @@ import { c, formatJson, formatJUnit, formatText, summarize } from './testing/rep
 import { runFixtures } from './testing/runner.js';
 import { LINT_RULES, lintWorkflow, summarizeLint } from './workflow/lint.js';
 import { loadWorkflow } from './workflow/n8n.js';
+import { buildPrompt, collectTarget, formatReviewMarkdown, formatReviewSarif, formatReviewText, loadReviewConfig, reviewFails, runReview, runStaticEngine, REVIEW_VERSION, type ReviewConfig, type ReviewSeverity } from './review/index.js';
 
-const VERSION = '0.1.0';
+const VERSION = REVIEW_VERSION;
 
 const HELP = `agent-guard ${VERSION} — safeguards and regression tests for AI agents and n8n workflows
 
@@ -30,6 +31,14 @@ Usage:
       --json               machine-readable output
   agent-guard scan [file]                          Scan text (or stdin) for injection, PII and exfiltration
   agent-guard verify-audit <file.jsonl>            Verify an audit log's hash chain
+  agent-guard review <path...>                     Multi-engine security review of an agent or workflow
+      --config <file.yaml> engines (Claude, OpenAI, Gemini, OpenRouter, Ollama, llm-gateway) and probes
+      --offline            deterministic rules only; nothing is sent to any model
+      --engines <a,b>      only these engine ids          --dry-run  show what would be sent, call nothing
+      --endpoint <url>     also run live red-team probes against a running agent you own
+      --canary <string>    planted fake secret for the canary probe
+      --md <file> --report-json <file> --sarif <file>   write reports
+      --fail-on <level>    critical|high|medium|low|none (default high); a failed probe always fails
 
 Exit codes: 0 ok, 1 failures/findings, 2 usage or config error.`;
 
@@ -41,7 +50,7 @@ function parseArgs(argv: string[]) {
     if (a.startsWith('--')) {
       const key = a.slice(2);
       const next = argv[i + 1];
-      if (['json', 'help', 'version'].includes(key)) flags[key] = true;
+      if (['json', 'help', 'version', 'offline', 'dry-run'].includes(key)) flags[key] = true;
       else {
         flags[key] = next ?? '';
         i++;
@@ -152,6 +161,35 @@ async function main(argv: string[]): Promise<number> {
       }
       console.error(c.red(`✗ audit log broken at entry ${r.brokenAt}: ${r.reason}`));
       return 1;
+    }
+    case 'review': {
+      if (!pos.length) return usage('review needs at least one file or directory');
+      const config: ReviewConfig = typeof flags.config === 'string' ? loadReviewConfig(flags.config) : {};
+      if (typeof flags.endpoint === 'string') config.probes = { ...(config.probes ?? {}), endpoint: flags.endpoint };
+      if (typeof flags.canary === 'string' && config.probes) config.probes.canary = flags.canary;
+      if (flags['dry-run']) {
+        const target = collectTarget(pos);
+        const { profile } = runStaticEngine(target);
+        const prompt = buildPrompt(target, profile, { maxChars: config.max_chars });
+        console.log(c.bold(`Would send ${prompt.included.length} file(s), ~${Math.round((prompt.system.length + prompt.user.length) / 4 / 1000)}k tokens, to each model engine (secrets and PII redacted):`));
+        prompt.included.forEach((f) => console.log(`  ${f}`));
+        if (prompt.omitted.length) console.log(c.dim(`omitted: ${prompt.omitted.join(', ')}`));
+        if (flags.json) console.log(JSON.stringify(prompt, null, 2));
+        return 0;
+      }
+      const failOn = (typeof flags['fail-on'] === 'string' ? flags['fail-on'] : 'high') as ReviewSeverity | 'none';
+      if (!['critical', 'high', 'medium', 'low', 'info', 'none'].includes(failOn)) return usage('--fail-on must be critical, high, medium, low, info or none');
+      const report = await runReview(pos, {
+        config,
+        offline: !!flags.offline,
+        only: typeof flags.engines === 'string' ? flags.engines.split(',').map((x) => x.trim()) : undefined,
+        onProgress: (m) => console.error(c.dim(`· ${m}`)),
+      });
+      console.log(formatReviewText(report));
+      if (typeof flags.md === 'string') write(flags.md, formatReviewMarkdown(report));
+      if (typeof flags['report-json'] === 'string') write(flags['report-json'], JSON.stringify(report, null, 2));
+      if (typeof flags.sarif === 'string') write(flags.sarif, formatReviewSarif(report, VERSION));
+      return reviewFails(report, failOn) ? 1 : 0;
     }
     default:
       return usage(`unknown command "${cmd}"`);

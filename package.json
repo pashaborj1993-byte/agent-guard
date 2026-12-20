@@ -1,7 +1,7 @@
 {
   "name": "agent-guard",
-  "version": "0.1.0",
-  "description": "Safeguards and tests for AI agents and n8n workflows: policy checks before tool calls, human approval gates, hash-chained audit logs and fixture-based regression tests that run in CI.",
+  "version": "0.2.0",
+  "description": "Safeguards, tests and a multi-engine security review for AI agents and n8n workflows: policy checks before tool calls, human approval gates, hash-chained audit logs, fixture-based regression tests, and an OWASP Agentic Top 10 review by rules plus several LLMs.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -38,9 +38,13 @@
     "n8n",
     "prompt-injection",
     "testing",
-    "safety"
+    "safety",
+    "owasp",
+    "security-scanner",
+    "red-team"
   ],
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
