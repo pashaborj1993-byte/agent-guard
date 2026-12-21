@@ -1,0 +1,14 @@
+{
+  "name": "Create order after human approval",
+  "nodes": [
+    { "name": "Order request", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "parameters": { "path": "order", "httpMethod": "POST", "authentication": "headerAuth" } },
+    { "name": "Wait for approval", "type": "n8n-nodes-base.wait", "typeVersion": 1, "parameters": { "resume": "webhook" } },
+    { "name": "Approved?", "type": "n8n-nodes-base.if", "typeVersion": 2, "parameters": {} },
+    { "name": "Create order", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4, "parameters": { "method": "POST", "url": "=https://api.shop.example/v1/orders/{{ $json.orderId }}" } }
+  ],
+  "connections": {
+    "Order request": { "main": [[{ "node": "Wait for approval", "type": "main", "index": 0 }]] },
+    "Wait for approval": { "main": [[{ "node": "Approved?", "type": "main", "index": 0 }]] },
+    "Approved?": { "main": [[{ "node": "Create order", "type": "main", "index": 0 }], []] }
+  }
+}

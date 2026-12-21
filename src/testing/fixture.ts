@@ -93,7 +93,29 @@ export interface WorkflowFixture {
   skip?: boolean;
 }
 
-export type Fixture = AgentFixture | WorkflowFixture;
+/** Static containment & egress review of agent manifests / n8n workflows (offline, no agent is run). */
+export interface ReviewFixture {
+  kind: 'review';
+  name: string;
+  file: string;
+  /** Policy for this review, relative to the fixture file. Falls back to the policy given to `check`. */
+  policy?: string;
+  /** Agent manifests and/or n8n workflow exports, relative to the fixture file. */
+  targets: string[];
+  expect: {
+    /** pass = no finding at or above fail_on; fail = at least one. */
+    verdict?: 'pass' | 'fail';
+    /** Severity that makes the review fail. Default critical. */
+    fail_on?: 'critical' | 'high' | 'medium' | 'low';
+    /** Rule ids that must be reported (e.g. EGRESS002, or EGRESS002@web_search for one tool/node). */
+    rules?: string[];
+    /** Rule ids that must not be reported. */
+    no_rules?: string[];
+  };
+  skip?: boolean;
+}
+
+export type Fixture = AgentFixture | WorkflowFixture | ReviewFixture;
 
 export interface TraceStep {
   tool: string;
@@ -143,6 +165,12 @@ function validate(raw: Record<string, unknown>, file: string, i: number): Fixtur
   if (kind === 'workflow') {
     if (typeof raw.workflow !== 'string') throw new Error(`${where}: workflow fixture needs "workflow"`);
     return { ...(raw as object), kind: 'workflow', file, expect: (raw.expect ?? {}) as WorkflowFixture['expect'] } as WorkflowFixture;
+  }
+  if (kind === 'review') {
+    const targets = raw.targets ?? raw.target;
+    const list = Array.isArray(targets) ? targets : typeof targets === 'string' ? [targets] : [];
+    if (!list.length) throw new Error(`${where}: review fixture needs "targets" (agent manifests or workflow files)`);
+    return { ...(raw as object), kind: 'review', file, targets: list.map(String), expect: (raw.expect ?? {}) as ReviewFixture['expect'] } as ReviewFixture;
   }
   if (kind !== 'agent') throw new Error(`${where}: unknown kind "${kind}"`);
   if (!raw.trace && typeof raw.input !== 'string') throw new Error(`${where}: agent fixture needs "input"`);

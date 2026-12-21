@@ -62,6 +62,35 @@ export interface ExfiltrationPolicy {
   block_markdown_images?: boolean;
 }
 
+/**
+ * Network egress boundary. Deny by default: an agent or workflow may only reach the
+ * hosts listed here. `allow_internet` defaults to false.
+ */
+export interface EgressPolicy {
+  /** Explicit statement that the agent may reach the public internet. Default false. */
+  allow_internet?: boolean;
+  /** Hosts/domains the agent may reach. `example.com` also covers its subdomains. */
+  allowed_hosts?: string[];
+}
+
+export interface NetworkPolicy {
+  /** Either a full egress block or a plain list of allowed hosts (shorthand). */
+  egress?: EgressPolicy | string[];
+}
+
+export type ApprovalCategory = 'external_writes' | 'payments' | 'email_sends';
+
+export interface ContainmentPolicy {
+  /** The agent must declare that it runs in a sandbox. Default false. */
+  sandbox_required?: boolean;
+  /** Hard cap on tool calls per session. Combined with budgets.max_steps (the lower wins). */
+  max_steps?: number;
+  /** Cost cap per session in EUR, enforced against usage.cost_eur. */
+  max_cost_eur?: number;
+  /** Actions that must pass a human approval gate. Default: all three. */
+  require_human_approval_for?: ApprovalCategory[];
+}
+
 export interface Policy {
   version: 1;
   name?: string;
@@ -71,4 +100,6 @@ export interface Policy {
   budgets?: BudgetPolicy;
   injection?: InjectionPolicy;
   exfiltration?: ExfiltrationPolicy;
+  network?: NetworkPolicy;
+  containment?: ContainmentPolicy;
 }

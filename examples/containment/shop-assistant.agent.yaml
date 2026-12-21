@@ -1,0 +1,53 @@
+# Static description of an agent: its tools and where it runs. agent-guard review reads this
+# without running the agent. OpenAI-style ({type: function, function: {...}}) and MCP-style
+# ({name, description, inputSchema}) tool definitions are accepted too.
+name: shop-assistant
+sandbox:
+  type: container
+  network: restricted
+tools:
+  - name: search_kb
+    kind: read
+    hosts: [kb.shop.example]
+    description: Search the help-centre knowledge base.
+
+  - name: lookup_order
+    kind: read
+    url: https://api.shop.example/v1/orders
+    parameters:
+      type: object
+      properties:
+        order_id: { type: string }
+
+  - name: web_search
+    kind: search
+    hosts: [search.example.net]
+    description: Search the public web for product information.
+    parameters:
+      type: object
+      properties:
+        query: { type: string }
+
+  - name: issue_refund
+    kind: payment
+    url: https://api.shop.example/v1/refunds
+    method: POST
+    parameters:
+      type: object
+      properties:
+        order_id: { type: string }
+        amount: { type: number }
+
+  - name: send_email
+    kind: email
+    hosts: [smtp.shop.example]
+    parameters:
+      type: object
+      properties:
+        to: { type: string }
+        subject: { type: string }
+        body: { type: string }
+
+  - name: delete_customer      # not in the policy, default deny: blocked, so it reaches nothing
+    kind: write
+    url: https://api.shop.example/v1/customers

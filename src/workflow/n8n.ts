@@ -34,7 +34,7 @@ export function loadWorkflow(path: string): N8nWorkflow {
   return wf;
 }
 
-const shortType = (n: N8nNode) => n.type.replace(/^@?[\w-]+\/[\w-]+\./, '').replace(/^n8n-nodes-base\./, '');
+export const shortType = (n: N8nNode) => n.type.replace(/^@?[\w-]+\/[\w-]+\./, '').replace(/^n8n-nodes-base\./, '');
 
 export function isTrigger(n: N8nNode): boolean {
   const t = shortType(n);

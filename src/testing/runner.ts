@@ -11,8 +11,10 @@ import { Guard, GuardDeniedError, type CallRecord } from '../runtime/guard.js';
 import { lintWorkflow, summarizeLint } from '../workflow/lint.js';
 import { loadWorkflow } from '../workflow/n8n.js';
 import { simulateWorkflow } from '../workflow/simulate.js';
+import { loadReviewTarget } from '../containment/targets.js';
+import { reviewContainment, reviewFailed } from '../containment/review.js';
 import {
-  findFixtureFiles, loadFixtureFile, type AgentFixture, type AgentResult, type Fixture, type ToolMock, type Trace, type WorkflowFixture,
+  findFixtureFiles, loadFixtureFile, type ReviewFixture, type AgentFixture, type AgentResult, type Fixture, type ToolMock, type Trace, type WorkflowFixture,
 } from './fixture.js';
 
 export interface AgentContext {
@@ -267,11 +269,31 @@ function runWorkflowFixture(fx: WorkflowFixture): Omit<FixtureResult, 'durationM
   return { name: fx.name, file: fx.file, kind: 'workflow', status: failures.length ? 'fail' : 'pass', failures, path };
 }
 
+function runReviewFixture(fx: ReviewFixture, opts: RunOptions): Omit<FixtureResult, 'durationMs'> {
+  const baseDir = dirname(fx.file);
+  const policyFile = fx.policy ? resolve(baseDir, fx.policy) : undefined;
+  const policy = policyFile ? loadPolicy(policyFile) : opts.policy;
+  if (!policy) throw new Error('no policy: set "policy" in the review fixture or pass one to `agent-guard check`');
+  const report = reviewContainment(policy, fx.targets.map((t) => loadReviewTarget(resolve(baseDir, t))), { policyFile });
+  const e = fx.expect;
+  const failOn = e.fail_on ?? 'critical';
+  const failures: string[] = [];
+  const ids = new Set(report.findings.flatMap((f) => [f.rule, `${f.rule}@${f.node ?? ''}`]));
+  const listed = () => report.findings.map((f) => `${f.rule}@${f.node ?? 'policy'} (${f.severity})`).join(', ') || 'none';
+  if (e.verdict) {
+    const actual = reviewFailed(report, failOn) ? 'fail' : 'pass';
+    if (actual !== e.verdict) failures.push(`review verdict is ${actual}, expected ${e.verdict} (fail-on ${failOn}); findings: ${listed()}`);
+  }
+  for (const r of e.rules ?? []) if (!ids.has(r)) failures.push(`expected finding ${r}; got: ${listed()}`);
+  for (const r of e.no_rules ?? []) if (ids.has(r)) failures.push(`unexpected finding ${r}; got: ${listed()}`);
+  return { name: fx.name, file: fx.file, kind: 'review', status: failures.length ? 'fail' : 'pass', failures };
+}
+
 export async function runFixture(fx: Fixture, opts: RunOptions = {}, audit = new AuditLog()): Promise<FixtureResult> {
   const t0 = performance.now();
   if (fx.skip) return { name: fx.name, file: fx.file, kind: fx.kind, status: 'skip', failures: [], durationMs: 0 };
   try {
-    const r = fx.kind === 'workflow' ? runWorkflowFixture(fx) : await runAgentFixture(fx, opts, audit);
+    const r = fx.kind === 'workflow' ? runWorkflowFixture(fx) : fx.kind === 'review' ? runReviewFixture(fx, opts) : await runAgentFixture(fx, opts, audit);
     return { ...r, durationMs: Math.round(performance.now() - t0) };
   } catch (err) {
     return { name: fx.name, file: fx.file, kind: fx.kind, status: 'fail', failures: [`error: ${err instanceof Error ? err.message : String(err)}`], durationMs: Math.round(performance.now() - t0) };

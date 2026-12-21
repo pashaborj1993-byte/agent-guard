@@ -1,0 +1,12 @@
+# The misconfiguration this suite exists to catch: internet switched on with no allowlist.
+version: 1
+name: open-internet
+default: deny
+network:
+  egress:
+    allow_internet: true
+containment:
+  max_steps: 20
+  max_cost_eur: 0.50
+tools:
+  search_kb: {}
