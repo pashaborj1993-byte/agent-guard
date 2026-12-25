@@ -105,6 +105,30 @@ describe('AuditLog', () => {
     const reordered = structuredClone(log.entries).reverse();
     expect(AuditLog.verify(reordered).ok).toBe(false);
   });
+  it('detects lines cut off the end when given a saved checkpoint', () => {
+    const log = new AuditLog();
+    ['a', 'b', 'c'].forEach((x) => log.append('e', { x }));
+    const checkpoint = log.checkpoint;
+    const cut = log.entries.slice(0, 2);
+    expect(AuditLog.verify(cut).ok).toBe(true); // the chain alone can't know
+    expect(AuditLog.verify(cut, { expect: checkpoint })).toMatchObject({ ok: false, brokenAt: 2 });
+    expect(AuditLog.verify([], { expect: checkpoint }).ok).toBe(false);
+    log.append('e', { x: 'd' });
+    expect(AuditLog.verify(log.entries, { expect: checkpoint }).ok).toBe(true); // growing is fine
+    expect(() => AuditLog.verify(log.entries, { expect: 'nonsense' })).toThrow(/not a checkpoint/);
+  });
+  it('detects a log rebuilt with fresh hashes, by checkpoint or by key', () => {
+    const write = (xs: string[], key?: string) => {
+      const log = new AuditLog({ key, clock: () => '2026-01-01T00:00:00Z' });
+      xs.forEach((x) => log.append('e', { x }));
+      return log;
+    };
+    const forged = write(['a', 'FORGED', 'c']).entries;
+    expect(AuditLog.verify(forged).ok).toBe(true); // unkeyed: anyone can rebuild it
+    expect(AuditLog.verify(forged, { expect: write(['a', 'b', 'c']).checkpoint }).ok).toBe(false);
+    expect(AuditLog.verify(forged, { key: 'secret' })).toMatchObject({ ok: false, brokenAt: 0 });
+    expect(AuditLog.verify(write(['a', 'b', 'c'], 'secret').entries, { key: 'secret' }).ok).toBe(true);
+  });
   it('refuses to append to a broken file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ag-'));
     const path = join(dir, 'audit.jsonl');
