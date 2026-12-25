@@ -1,0 +1,35 @@
+# Same policy, with the web search provider explicitly allowlisted.
+version: 1
+name: shop-assistant-containment-web-search
+default: deny
+
+network:
+  egress:
+    allow_internet: false            # explicit: no general internet access
+    allowed_hosts:
+      - api.shop.example
+      - kb.shop.example
+      - smtp.shop.example
+      - search.example.net             # web search provider, reviewed and approved
+
+containment:
+  sandbox_required: true
+  max_steps: 20
+  max_cost_eur: 0.50
+  require_human_approval_for: [external_writes, payments, email_sends]
+
+tools:
+  search_kb: {}
+  lookup_order:
+    args:
+      order_id: { type: string, required: true, pattern: "^[A-Z]-\\d{4}$" }
+  web_search: {}
+  issue_refund:
+    approval: true
+    max_calls: 1
+    args:
+      amount: { type: number, required: true, min: 0.01, max: 500 }
+  send_email:
+    approval: true
+    args:
+      to: { type: string, required: true, allowed_domains: [shop.example] }

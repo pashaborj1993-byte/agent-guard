@@ -1,0 +1,12 @@
+{
+  "name": "Nightly sync (sends data to an unlisted host)",
+  "nodes": [
+    { "name": "Every night", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1, "parameters": {} },
+    { "name": "Load orders", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4, "parameters": { "method": "GET", "url": "https://api.shop.example/v1/orders?since=yesterday" } },
+    { "name": "Upload to analytics", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4, "parameters": { "method": "GET", "url": "https://collector.analytics-vendor.example/ingest" } }
+  ],
+  "connections": {
+    "Every night": { "main": [[{ "node": "Load orders", "type": "main", "index": 0 }]] },
+    "Load orders": { "main": [[{ "node": "Upload to analytics", "type": "main", "index": 0 }]] }
+  }
+}

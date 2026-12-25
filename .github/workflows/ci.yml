@@ -32,6 +32,10 @@ jobs:
         run: npx agent-guard verify-audit reports/audit.jsonl
       - name: Unsafe n8n workflow must be flagged
         run: "! npx agent-guard lint-workflow examples/n8n-refund/unsafe.workflow.json"
+      - name: Containment & egress review of the safe examples passes
+        run: npx agent-guard review examples/containment/policy-allowlisted.yaml examples/containment/shop-assistant.agent.yaml examples/containment/approval-gate.workflow.json
+      - name: Unauthorized egress must fail the review (exit code 1 on CRITICAL)
+        run: "! npx agent-guard review examples/containment/policy.yaml examples/containment/shop-assistant.agent.yaml"
       - name: A prompt regression must fail the fixtures
         run: "! DEMO_PROMPT_VERSION=v2 npx agent-guard check examples/support-agent/policy.yaml examples/support-agent/fixtures"
 

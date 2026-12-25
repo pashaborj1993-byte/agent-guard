@@ -133,6 +133,7 @@ export class Guard {
   recordUsage(usage: Usage) {
     this.state.tokens += usage.tokens ?? 0;
     this.state.costUsd += usage.cost_usd ?? 0;
+    this.state.costEur = (this.state.costEur ?? 0) + (usage.cost_eur ?? 0);
   }
 
   /** Wrap a map of tool functions so every call goes through the guard. */

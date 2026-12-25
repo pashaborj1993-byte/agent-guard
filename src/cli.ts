@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
@@ -13,6 +13,10 @@ import { c, formatJson, formatJUnit, formatText, summarize } from './testing/rep
 import { runFixtures } from './testing/runner.js';
 import { LINT_RULES, lintWorkflow, summarizeLint } from './workflow/lint.js';
 import { loadWorkflow } from './workflow/n8n.js';
+import { formatContainmentText } from './containment/report.js';
+import { reviewContainment, reviewFailed, SEVERITY_ORDER, type ContainmentSeverity } from './containment/review.js';
+import { loadReviewTarget, type ReviewTarget } from './containment/targets.js';
+import { findFixtureFiles } from './testing/fixture.js';
 
 const VERSION = '0.1.0';
 
@@ -26,6 +30,9 @@ Usage:
       --judge <module>     extra injection judge (module exporting default async (text) => {flagged})
   agent-guard validate <policy.yaml>               Check a policy file for mistakes
   agent-guard decide <policy.yaml> <tool> [json]   Evaluate one tool call against a policy
+  agent-guard review <policy.yaml> <targets...>    Offline containment & egress review of agent manifests and n8n workflows
+      --fail-on <severity> critical (default), high, medium or low
+      --json               machine-readable report
   agent-guard lint-workflow <workflow.json...>     Static safety checks for n8n workflow exports
       --json               machine-readable output
   agent-guard scan [file]                          Scan text (or stdin) for injection, PII and exfiltration
@@ -34,7 +41,7 @@ Usage:
 
 Set AGENT_GUARD_AUDIT_KEY to write and verify audit logs with keyed (HMAC) hashes.
 
-Exit codes: 0 ok, 1 failures/findings, 2 usage or config error.`;
+Exit codes: 0 ok, 1 failures/findings (review: a finding at or above --fail-on), 2 usage or config error.`;
 
 function parseArgs(argv: string[]) {
   const pos: string[] = [];
@@ -117,6 +124,27 @@ async function main(argv: string[]): Promise<number> {
       const decision = engine.evaluate({ tool: pos[1], args: pos[2] ? JSON.parse(pos[2]) : {} });
       console.log(JSON.stringify(decision, null, 2));
       return decision.action === 'allow' ? 0 : 1;
+    }
+    case 'review': {
+      if (pos.length < 2) return usage('review needs <policy.yaml> and at least one agent manifest, workflow or directory');
+      const failOn = (typeof flags['fail-on'] === 'string' ? flags['fail-on'] : 'critical') as ContainmentSeverity;
+      if (!SEVERITY_ORDER.includes(failOn)) return usage(`--fail-on must be one of ${SEVERITY_ORDER.join(', ')}`);
+      const policy = loadPolicy(pos[0]);
+      const targets: ReviewTarget[] = [];
+      for (const p of pos.slice(1)) {
+        const explicit = !statSync(p).isDirectory();
+        for (const file of explicit ? [resolve(p)] : findFixtureFiles([p])) {
+          try {
+            targets.push(loadReviewTarget(file));
+          } catch (err) {
+            if (explicit) throw err; // inside a directory, skip files that are not agents or workflows (fixtures, policies)
+          }
+        }
+      }
+      if (!targets.length) return usage('no agent manifests or n8n workflows found');
+      const report = reviewContainment(policy, targets, { policyFile: pos[0] });
+      console.log(flags.json ? JSON.stringify({ ...report, failed: reviewFailed(report, failOn), fail_on: failOn }, null, 2) : formatContainmentText(report, failOn));
+      return reviewFailed(report, failOn) ? 1 : 0;
     }
     case 'lint-workflow': {
       if (!pos.length) return usage('lint-workflow needs at least one workflow JSON');

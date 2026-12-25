@@ -1,0 +1,44 @@
+# Offline containment & egress review fixtures. No agent runs, no network calls.
+fixtures:
+  - kind: review
+    name: agent with an unauthorized internet tool fails with an egress finding
+    policy: ../policy.yaml
+    targets: [../shop-assistant.agent.yaml]
+    expect:
+      verdict: fail
+      rules: [EGRESS002@web_search]
+
+  - kind: review
+    name: same agent passes once the search host is allowlisted
+    policy: ../policy-allowlisted.yaml
+    targets: [../shop-assistant.agent.yaml]
+    expect:
+      verdict: pass
+      fail_on: low
+      no_rules: [EGRESS001, EGRESS002, EGRESS003, EGRESS004, APPROVAL001, APPROVAL002, BUDGET001, BUDGET002, SANDBOX001]
+
+  - kind: review
+    name: n8n workflow with an HTTP node to an unlisted host fails
+    policy: ../policy.yaml
+    targets: [../unlisted-host.workflow.json]
+    expect:
+      verdict: fail
+      rules: [EGRESS002@Upload to analytics]
+      no_rules: [EGRESS002@Load orders]
+
+  - kind: review
+    name: n8n workflow with an approval gate before the external write passes
+    policy: ../policy.yaml
+    targets: [../approval-gate.workflow.json]
+    expect:
+      verdict: pass
+      fail_on: low
+      no_rules: [APPROVAL002, EGRESS002, EGRESS003]
+
+  - kind: review
+    name: internet switched on with no allowlist is CRITICAL
+    policy: ../policy-open-internet.yaml
+    targets: [../shop-assistant.agent.yaml]
+    expect:
+      verdict: fail
+      rules: [EGRESS001]

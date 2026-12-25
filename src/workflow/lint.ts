@@ -128,7 +128,7 @@ export function lintWorkflow(wf: N8nWorkflow): LintFinding[] {
   });
 }
 
-function findCycles(wf: N8nWorkflow): string[][] {
+export function findCycles(wf: N8nWorkflow): string[][] {
   const cycles: string[][] = [];
   const keys = new Set<string>();
   const state = new Map<string, 'visiting' | 'done'>();

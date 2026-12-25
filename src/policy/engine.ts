@@ -2,6 +2,7 @@ import { detectExfiltration, domainAllowed, domainOf, extractEmailDomains, extra
 import { detectInjection } from '../detectors/injection.js';
 import { ALL_PII_KINDS, detectPii } from '../detectors/pii.js';
 import { collectStrings, matches } from '../matchers.js';
+import { effectiveMaxSteps, egressAllowlist, hostAllowed } from './network.js';
 import { strongest, type Action, type Decision, type Reason, type ToolCall } from '../types.js';
 import type { ArgRule, Policy, ToolPolicy } from './schema.js';
 
@@ -10,13 +11,15 @@ export interface SessionState {
   steps: number;
   tokens: number;
   costUsd: number;
+  /** EUR spend reported via usage.cost_eur (containment.max_cost_eur). */
+  costEur?: number;
   callCounts: Record<string, number>;
   /** Set once a tool output or input looked like a prompt injection. */
   taint: { source: string; score: number; rules: string[] } | null;
 }
 
 export function newSessionState(): SessionState {
-  return { steps: 0, tokens: 0, costUsd: 0, callCounts: {}, taint: null };
+  return { steps: 0, tokens: 0, costUsd: 0, costEur: 0, callCounts: {}, taint: null };
 }
 
 function typeOk(value: unknown, type: ArgRule['type']): boolean {
@@ -68,8 +71,12 @@ export class PolicyEngine {
 
     // 2. Budgets (checked before the call is made, so the call that would exceed is blocked)
     const b = this.policy.budgets ?? {};
-    if (b.max_steps !== undefined && state.steps >= b.max_steps)
-      add('deny', 'BUDGET_STEPS', `step budget exhausted (${state.steps}/${b.max_steps})`);
+    const maxSteps = effectiveMaxSteps(this.policy);
+    if (maxSteps !== undefined && state.steps >= maxSteps)
+      add('deny', 'BUDGET_STEPS', `step budget exhausted (${state.steps}/${maxSteps})`);
+    const maxEur = this.policy.containment?.max_cost_eur;
+    if (maxEur !== undefined && (state.costEur ?? 0) >= maxEur)
+      add('deny', 'BUDGET_COST_EUR', `cost budget exhausted (€${(state.costEur ?? 0).toFixed(4)}/€${maxEur})`);
     if (b.max_tokens !== undefined && state.tokens >= b.max_tokens)
       add('deny', 'BUDGET_TOKENS', `token budget exhausted (${state.tokens}/${b.max_tokens})`);
     if (b.max_cost_usd !== undefined && state.costUsd >= b.max_cost_usd)
@@ -108,7 +115,18 @@ export class PolicyEngine {
       }
     }
 
-    // 7. Approval gate
+    // 7. Network egress boundary (only when the policy declares one, so older policies behave as before)
+    const egress = egressAllowlist(this.policy);
+    if (egress) {
+      for (const s of strings)
+        for (const url of extractUrls(s)) {
+          const host = domainOf(url);
+          if (host && !hostAllowed(host, egress.hosts))
+            add('deny', 'EGRESS_HOST', `URL points to ${host}, which is not in network.egress (allowed: ${egress.hosts.join(', ') || 'none'})`);
+        }
+    }
+
+    // 8. Approval gate
     if (tp?.approval) {
       const when = typeof tp.approval === 'object' ? tp.approval.when : undefined;
       if (!when || matches(args, when))

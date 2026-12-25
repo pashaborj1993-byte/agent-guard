@@ -24,6 +24,7 @@ export interface Decision {
 export interface Usage {
   tokens?: number;
   cost_usd?: number;
+  cost_eur?: number;
 }
 
 const SEVERITY: Record<Action, number> = { allow: 0, require_approval: 1, deny: 2 };
