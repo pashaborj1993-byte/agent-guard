@@ -30,6 +30,9 @@ Usage:
       --json               machine-readable output
   agent-guard scan [file]                          Scan text (or stdin) for injection, PII and exfiltration
   agent-guard verify-audit <file.jsonl>            Verify an audit log's hash chain
+      --expect <checkpoint> also fail if entries before this saved checkpoint were cut or rewritten
+
+Set AGENT_GUARD_AUDIT_KEY to write and verify audit logs with keyed (HMAC) hashes.
 
 Exit codes: 0 ok, 1 failures/findings, 2 usage or config error.`;
 
@@ -82,6 +85,7 @@ async function main(argv: string[]): Promise<number> {
         policy,
         agent: typeof flags.agent === 'string' ? flags.agent : undefined,
         auditPath: typeof flags.audit === 'string' ? flags.audit : undefined,
+        auditKey: process.env.AGENT_GUARD_AUDIT_KEY || undefined,
         judge: typeof flags.judge === 'string' ? await loadJudge(flags.judge) : undefined,
       });
       console.log(c.dim(`policy ${pos[0]}${policy.name ? ` (${policy.name})` : ''}: valid, ${Object.keys(policy.tools).length} tool rule(s)\n`));
@@ -145,9 +149,14 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'verify-audit': {
       if (!pos[0]) return usage('verify-audit needs <file.jsonl>');
-      const r = AuditLog.verifyFile(pos[0]);
+      if (flags.expect === '') return usage('--expect needs a checkpoint, for example from an earlier verify-audit');
+      const r = AuditLog.verifyFile(pos[0], {
+        key: process.env.AGENT_GUARD_AUDIT_KEY || undefined,
+        expect: typeof flags.expect === 'string' ? flags.expect : undefined,
+      });
       if (r.ok) {
-        console.log(c.green(`✓ audit log intact: ${r.count} entries, head ${r.head.slice(0, 16)}…`));
+        console.log(c.green(`✓ audit log intact: ${r.count} entries${flags.expect ? ', checkpoint matches' : ''}`));
+        console.log(c.dim(`checkpoint ${r.checkpoint}`));
         return 0;
       }
       console.error(c.red(`✗ audit log broken at entry ${r.brokenAt}: ${r.reason}`));

@@ -47,6 +47,8 @@ export interface RunOptions {
   policy?: Policy;
   /** Append every decision to this hash-chained JSONL file. */
   auditPath?: string;
+  /** Secret for keyed (HMAC) audit hashes. */
+  auditKey?: string;
   judge?: InjectionJudge;
   /** Use this agent module for fixtures that do not set one. */
   agent?: string;
@@ -279,7 +281,7 @@ export async function runFixture(fx: Fixture, opts: RunOptions = {}, audit = new
 }
 
 export async function runFixtures(paths: string[], opts: RunOptions = {}): Promise<FixtureResult[]> {
-  const audit = new AuditLog({ path: opts.auditPath });
+  const audit = new AuditLog({ path: opts.auditPath, key: opts.auditKey });
   const results: FixtureResult[] = [];
   for (const file of findFixtureFiles(paths)) {
     let fixtures: Fixture[];

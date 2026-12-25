@@ -4,7 +4,7 @@
 ![tests](https://img.shields.io/badge/tests-46%20passing-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-**Safeguards and tests for AI agents and n8n workflows.** Policy checks before every tool call, human approval gates, prompt-injection and data-leak detection, a tamper-evident audit log, and fixture-based regression tests that run in CI.
+**Safeguards and tests for AI agents and n8n workflows.** Policy checks before every tool call, human approval gates, prompt-injection and data-leak detection, a hash-chained audit log, and fixture-based regression tests that run in CI.
 
 ![demo](docs/demo.gif)
 
@@ -28,7 +28,7 @@ Agents that can refund, e-mail, delete or write to a CRM fail in predictable way
 | **Runtime guard** | `Guard.run()` / `wrapTools()` and an MCP `tools/call` middleware: check → human approval (fails closed) → execute → scan output. |
 | **Injection & exfiltration** | Explainable heuristics (EN/DE/FR instruction overrides, role headers, chat-template tokens, hidden Unicode, exfil instructions). A hit on any tool output **taints the session**, and sensitive tools then need a human. Optional LLM judge behind a flag. URL/markdown-image beacons to non-allowed domains are blocked. |
 | **PII** | E-mail, phone, IBAN (mod-97), card numbers (Luhn), IPv4, US SSN, plus redaction. |
-| **Audit log** | Append-only JSONL with a SHA-256 hash chain; `verify-audit` detects any edited, deleted or reordered line. |
+| **Audit log** | Append-only JSONL with a SHA-256 hash chain; `verify-audit` detects edited, reordered or removed lines. Lines cut off the end, or a file rebuilt from scratch, need a [saved checkpoint or a key](#audit-log). |
 | **Agent tests** | YAML fixtures: input + mocked tools + canned approvals → assertions on tool calls (with a diff view), blocked calls, citations backed by tool results, abstention, escalation, PII in the answer, budgets. Runs a JS agent module, replays recorded production traces, or calls your HTTP endpoint. |
 | **n8n workflow tests** | Static lint (hard-coded secrets, missing error handling, external writes without an approval step, unbounded loops, open webhooks, orphan nodes) and a dry-run simulator with mocked nodes for the happy, error and approval-rejected paths. |
 | **CI** | Exit codes, JUnit XML, JSON report, GitHub Actions example. |
@@ -116,6 +116,21 @@ await tools.issue_refund({ order_id: 'A-1001', amount: 49.9, currency: 'EUR' });
 server.setRequestHandler(CallToolRequestSchema, guardMcpCallTool(guard, originalHandler));
 ```
 
+## Audit log
+
+Each entry stores the hash of the one before it. On its own that catches an edited, moved or
+removed line, but not everything: a file with its last lines cut off is still a valid chain, and
+without a key anyone who can write the file can rebuild it from scratch. Two options close that:
+
+- **A checkpoint.** `verify-audit` prints one (`<count>:<hash>`), and `log.checkpoint` returns it.
+  Store it where the agent can't write (a CI log, a ticket, another system), then run
+  `verify-audit audit.jsonl --expect <checkpoint>`. The log may have grown since; if anything up
+  to that point was cut or rewritten, it fails.
+- **A key.** With `AGENT_GUARD_AUDIT_KEY` set (or `new AuditLog({ path, key })`), hashes are
+  HMAC-SHA256, so a forger needs the key too. Verify with the same key.
+
+Entries written after the last checkpoint and then cut off can't be detected, so save one often.
+
 ## Agent fixtures
 
 ```yaml
@@ -180,7 +195,7 @@ agent-guard validate <policy.yaml>
 agent-guard decide <policy.yaml> <tool> '<args json>'
 agent-guard lint-workflow <workflow.json...> [--json]
 agent-guard scan [file]                # injection / PII / exfil scan of text or stdin
-agent-guard verify-audit <audit.jsonl>
+agent-guard verify-audit <audit.jsonl> [--expect <checkpoint>]
 ```
 
 Exit codes: `0` ok, `1` failures or findings, `2` usage/config error.
